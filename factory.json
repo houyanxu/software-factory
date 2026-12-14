@@ -1,0 +1,9 @@
+{
+  "setup": [],
+  "checks": [],
+  "serve": ["python3","-m","http.server","{port}","--bind","127.0.0.1"],
+  "widths": [1280,390],
+  "rounds": 2,
+  "channel": "chrome",
+  "context": "静态 Web 应用，无构建步骤。优先使用 HTML、CSS 和原生 JavaScript，使用本地资源。"
+}

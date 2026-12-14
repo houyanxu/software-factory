@@ -1,0 +1,13 @@
+runs/
+__pycache__/
+*.pyc
+.venv/
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.log
+*.dump

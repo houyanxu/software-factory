@@ -1,0 +1,6 @@
+{
+  "setup": [], "checks": [], "serve": ["isolated-stack", "{port}"],
+  "widths": [1280,390], "rounds": 2, "channel":"chrome",
+  "stack": true,
+  "context":"单仓全栈。保留现有前端，根目录 Dockerfile、service.py (FastAPI)、migrations/*.sql、test_service.py，监听 8000，读取 DATABASE_URL。提供 /health 和前端 /，运行 python -m unittest test_service。测试库名 factory_test。不得读取生产凭据。模型使用服务端代理和明确降级。"
+}

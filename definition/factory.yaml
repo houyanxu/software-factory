@@ -1,0 +1,45 @@
+schemaVersion: "0.1"
+name: Web Factory
+repositories: []
+workerDefaults:
+  harness: {type: codex, model: ""}
+x-local:
+  repository: ticket
+blueprint:
+  worker: foreman
+  start: {to: triage}
+  stages:
+    triage:
+      worker: foreman
+      prompt: 依据原始意图、仓库证据和已确定的规则分流。纯咨询或调查只返回有证据的回答和未知项，禁止自动开发。变更说明影响范围、保留项和风险。目标不明先澄清。
+      to:
+        - {when: inquiry, stage: end}
+        - {when: clarify, stage: end}
+        - {when: change, stage: spec}
+        - {when: bug, stage: investigate}
+    investigate:
+      worker: analyst
+      prompt: 阅读现有证据，区分代码、数据、缓存和版本问题。提出最小复现步骤及可自动验证的回归断言。禁止声称已运行测试。缺失决定性证据时先询问。
+      to: spec
+    spec:
+      worker: product
+      prompt: 以用户原话和确认答复为准，明确变更前后行为与非目标。延用项目既有术语、布局和数据源。原型的演示数据不能进入正式交付。
+      to: review
+    review:
+      worker: reviewer
+      prompt: 独立从用户原话推导成功标准，逐项核对草案是否遗漏、偷换、过度扩展或破坏现有功能。特别检查真实数据是否被替换为样例、自动更新是否保留。对照草案补充独立边界场景。阻塞项必须提出可回答的问题。
+      gates:
+        approval:
+          prompt: 请核对影响范围、规格、原型与独立评审，确认本次版本后才能开发。
+          outputs: approved
+      to: implement
+    implement:
+      worker: developer
+      prompt: 遵守已确认规格和项目约定。优先复用现有组件、数据服务与样式。修复需检查根因，避免为断言硬编码输出。
+      to: verify
+    verify:
+      worker: qa
+      prompt: 运行构建、独立场景和历史回归，失败返回修复。
+      to:
+        - {when: failed, stage: implement}
+        - {when: passed, stage: end}

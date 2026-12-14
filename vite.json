@@ -1,0 +1,9 @@
+{
+  "setup": [["npm","ci","--no-audit","--no-fund"]],
+  "checks": [["npm","run","build"]],
+  "serve": ["npm","run","dev","--","--host","127.0.0.1","--port","{port}","--strictPort"],
+  "widths": [1280,390],
+  "rounds": 2,
+  "channel": "chrome",
+  "context": "现有 Vite 项目，使用 npm 与 package-lock.json。遵循现有框架、路由、组件风格。"
+}

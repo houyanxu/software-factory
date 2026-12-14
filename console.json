@@ -1,0 +1,1 @@
+{"setup":[],"checks":[["node","--check","panel/app.js"]],"serve":["python3","dashboard.py","{port}"],"widths":[1280,390],"rounds":2,"channel":"chrome","context":"仅本机访问的工单控制台，验收时禁止发起写操作。"}

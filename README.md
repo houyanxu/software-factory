@@ -38,3 +38,7 @@ python3 dashboard.py
 ## 工作流
 
 [工厂定义](definition/factory.yaml) 与 [角色](definition/workers) 使用 [Warp Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) 的受限本机子集。上游 Schema、版本和许可见 [vendor/ofs](vendor/ofs)。工作流快照与工单绑定。本项目没有实现完整的 OFS 平台、云端部署服务或团队权限系统。
+
+## 持续集成
+
+[GitHub Actions 测试模板](ci/check.yml) 可放入 `.github/workflows/check.yml` 启用。默认未启用，模板在 GitHub 托管的 Linux 环境运行离线模型测试与浏览器回归。模板不包含部署凭据。
