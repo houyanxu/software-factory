@@ -65,6 +65,7 @@ class ReviewTest(unittest.TestCase):
             def click(t):
                 page.get_by_role("button", name=t, exact=True).first.click()
 
+            click("工单中心")
             click("预览交互")
             click("手机")
             frame = page.frame_locator(".stageWindow iframe").frame_locator("iframe")

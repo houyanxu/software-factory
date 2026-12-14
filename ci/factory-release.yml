@@ -1,0 +1,55 @@
+name: Factory promotion
+run-name: factory-${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        required: true
+      request_id:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.environment }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check immutable release inputs
+        env:
+          REQUEST: ${{ inputs.request_id }}
+          DIGEST: ${{ inputs.digest }}
+          TARGET: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$REQUEST" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$TARGET" == staging || "$TARGET" == production ]]
+  deliver:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy and verify with the project's audited adapter
+        env:
+          DIGEST: ${{ inputs.digest }}
+          TARGET: ${{ inputs.environment }}
+          REQUEST: ${{ inputs.request_id }}
+        run: |
+          set -euo pipefail
+          test -x ops/promote
+          test -x ops/verify-release
+          ops/promote "$TARGET" "$DIGEST" "$REQUEST"
+          ops/verify-release "$TARGET" "$DIGEST"

@@ -50,3 +50,13 @@ def cost(data, rates):
         + cached * r[1]
         + data["output_tokens"] * r[2]
     ) / 1e6
+
+
+profile = ContextVar("workflow", default={})
+benchmark = ContextVar("benchmark", default=False)
+cancel = ContextVar("cancel", default=lambda: False)
+
+
+def check():
+    if cancel.get()():
+        raise InterruptedError("已按操作员请求停止")

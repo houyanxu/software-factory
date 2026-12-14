@@ -43,7 +43,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({}, status=403)
         path = urllib.parse.urlsplit(self.path).path
         try:
-            if path in ("/", "/app.js", "/style.css"):
+            if path in ("/", "/app.js", "/style.css", "/studio.js", "/studio.css"):
                 file = f.HOME / "panel" / (path[1:] or "index.html")
                 data = file.read_bytes().replace(b"__CSRF__", secret.encode())
                 return self.send(
@@ -87,6 +87,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({"token": secret})
             if path == "/api/state":
                 return self.send(e.snapshot())
+            if re.fullmatch(r"/api/trace/[\w-]+", path):
+                with e.lock:
+                    d = f.job(path.split("/")[-1])
+                    return self.send(e.control.trace(d, e.latest(d)))
             if path.startswith("/api/job/"):
                 with e.lock:
                     return self.send(e.summary(f.job(path.split("/")[-1]), True))

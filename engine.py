@@ -10,6 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
+import control
+import promotion
 import delivery
 import deploy
 import factory as f
@@ -77,8 +79,17 @@ def ident(text):
     return text
 
 
-def runner(d, action):
-    s = states[d.name]
+def runner(d, action, generation=None):
+    with lock:
+        s = states[d.name]
+        if generation is not None and (
+            generation != s.get("generation") or s["status"] != "queued"
+        ):
+            return
+        change(d, "running")
+    profile = metering.profile.set({})
+    benchmark = metering.benchmark.set(s.get("kind") == "benchmark")
+    cancel = metering.cancel.set(lambda: s.get("stopping", False))
     a = metering.model.set(s["model"])
     b = metering.rule.set(s["rule"])
     c = metering.notify.set(lambda x: change(d, "running", x))
@@ -95,6 +106,7 @@ def runner(d, action):
         )
         if action == "plan":
             route = f.generate(d, display=False)
+            metering.check()
             if route == "inquiry":
                 change(d, "answered", "已回答，未进入开发")
             elif route == "clarify":
@@ -117,6 +129,9 @@ def runner(d, action):
         else:
             if action == "build":
                 f.build(d, s["token"])
+                with lock:
+                    metering.check()
+                    s["delivering"] = True
                 _, task, plan, _ = f.load(d)
                 if f.assurance.obligations(task, plan):
                     change(d, "evidence", "隔离环境已通过，等待真实环境逐项验收")
@@ -133,6 +148,8 @@ def runner(d, action):
                 change(d, "passed", "草稿已创建", pr=pr)
             else:
                 change(d, "passed", "验收通过")
+    except InterruptedError as e:
+        change(d, "interrupted", str(e), stopping=False)
     except Exception as e:
         status = (
             "pr_failed"
@@ -141,14 +158,26 @@ def runner(d, action):
         )
         change(d, status, str(e)[:800])
     finally:
+        metering.profile.reset(profile)
+        metering.cancel.reset(cancel)
+        metering.benchmark.reset(benchmark)
         metering.model.reset(a)
         metering.rule.reset(b)
         metering.notify.reset(c)
 
 
 def enqueue(d, action):
-    change(d, "queued", "加入执行队列", action=action)
-    pool.submit(runner, d, action)
+    generation = f.stamp()
+    change(
+        d,
+        "queued",
+        "加入执行队列",
+        action=action,
+        generation=generation,
+        stopping=False,
+        delivering=False,
+    )
+    pool.submit(runner, d, action, generation)
 
 
 def create(meta, task):
@@ -586,6 +615,7 @@ def projects(jobs):
                 count=0,
                 knowledge=[],
                 candidate=None,
+                eligible=[],
             )
         project = grouped[repo]
         project["count"] += 1
@@ -616,10 +646,10 @@ def projects(jobs):
             and j["passed"]
             and not j.get("stack")
             and j["status"] in ("passed", "pr_failed", "applied")
-            and not project["candidate"]
-            and (not current or current["job"] == j["id"])
         ):
-            project["candidate"] = j["id"]
+            project["eligible"].append(j["id"])
+            if not project["candidate"] and (not current or current["job"] == j["id"]):
+                project["candidate"] = j["id"]
     return sorted(grouped.values(), key=lambda p: not p["deployment"]["current"])
 
 
@@ -655,11 +685,18 @@ def snapshot():
             key=lambda j: (j["id"][0].isdigit(), j.get("updated", j["id"])),
             reverse=True,
         )
+        try:
+            workflow = control.profile(f.RUNS)
+        except Exception as exc:
+            workflow = dict(error=str(exc)[:300])
         return dict(
+            releases=promotion.ledger(f.RUNS),
+            workflow=workflow,
+            documents=control.documents(f.RUNS),
             jobs=jobs,
             comparisons=comparisons(jobs),
             projects=projects(jobs),
-            definition=f.ofs.describe(),
+            definition=workflow,
             measurements=measurements(jobs),
             settings=prefs,
             github=delivery.login,
@@ -736,7 +773,21 @@ def prepare_repo(repo, confirmation):
 
 def action(body):
     op = body["op"]
+    if op in ("propose", "dispatch", "syncRelease", "reject"):
+        with promotion.lock:
+            promotion.request(
+                f.RUNS, body, snapshot()["projects"] if op == "propose" else []
+            )
+            return ""
     with lock:
+        if op == "workflow":
+            control.configure(f.RUNS, body)
+            return ""
+        if op == "document":
+            control.document(f.RUNS, body, f.stamp)
+            return ""
+        if op == "convert":
+            return control.convert(f.RUNS, body, f, register, enqueue)
         if op == "saveProject":
             repo = body["repo"]
             if not any(p["repo"] == repo for p in snapshot()["projects"]):
@@ -808,6 +859,20 @@ def action(body):
             if path.parent.name > d.name
         ):
             raise ValueError("这是历史版本，请在当前工单操作")
+        if op == "stop":
+            if body.get("generation") != s.get("generation"):
+                raise ValueError("任务已变化")
+            if s.get("status") == "queued":
+                change(d, "interrupted", "排队已取消")
+            elif (
+                s.get("status") == "running"
+                and s.get("action") in ("plan", "build")
+                and not s.get("delivering")
+            ):
+                change(d, "running", "请求停止，当前步骤完成后生效", stopping=True)
+            else:
+                raise ValueError("该任务无法停止")
+            return ""
         if s.get("status") in ("running", "queued"):
             raise ValueError("任务执行中")
         if op == "attest":

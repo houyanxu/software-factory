@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 import ai
+import control
 import assurance
 import browser
 import continuity
@@ -148,7 +149,8 @@ def generate(d, provided=None, display=True):
     task = (d / "task.txt").read_text()
     workflow = None
     if provided is None:
-        snapshot = ofs.compile_factory()
+        snapshot = control.active(RUNS)
+        metering.profile.set(snapshot)
         workflow = dict(version=ofs.fingerprint(snapshot), definition=snapshot)
         stage = snapshot["factory"]["blueprint"]["start"]["to"]
         metering.notify.get()("OFS 0.1 · " + workflow["version"][:12] + " · 分流")
@@ -386,6 +388,7 @@ def finish(d, run, out, start):
 
 def build(d, approval):
     meta, task, plan, token = load(d)
+    metering.profile.set(plan.get("workflow", {}).get("definition", {}))
     ofs.check_gate(plan)
     assurance.check_scope(meta, task, plan)
     if approval != token:
@@ -424,7 +427,10 @@ def build(d, approval):
     metering.notify.get()("准备独立副本")
     commands(work, cfg["setup"], run / "setup.log")
     feedback = ""
-    for n in range(1, cfg["rounds"] + 1):
+    for n in range(
+        1,
+        plan.get("workflow", {}).get("definition", {}).get("rounds", cfg["rounds"]) + 1,
+    ):
         out = run / str(n)
         out.mkdir()
         metering.notify.get()(f"第 {n} 轮开发")
@@ -447,7 +453,9 @@ def build(d, approval):
                 + "\n影响范围："
                 + flow["triage"]["summary"]
             )
+        metering.check()
         ai.develop(task, public, work, out, feedback, cfg["context"] + "\n" + hints)
+        metering.check()
         if load(d)[3] != token:
             raise ValueError("工单已变化，请重新审核")
         resume_file = run / "resume.json"

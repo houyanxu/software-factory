@@ -8,6 +8,31 @@ import metering
 
 
 def ask(role, prompt, cwd, log, write=False):
+    metering.check()
+    workflow = metering.profile.get()
+    stages = workflow.get("factory", {}).get("blueprint", {}).get("stages", {})
+    stage = {
+        "规格与验收": "spec",
+        "开发": "implement",
+        "Foreman 需求分流": "triage",
+        "独立需求评审": "review",
+        "故障分析": "investigate",
+        "独立实施评审": "review",
+    }.get(role)
+    agent = workflow.get("workers", {}).get(stages.get(stage, {}).get("worker"), {})
+    selected = metering.model.get()
+    if not metering.benchmark.get():
+        selected = agent.get("model") or selected
+    if role == "独立实施评审":
+        prompt = agent.get("body", "") + "\n" + prompt
+    token = metering.model.set(selected)
+    try:
+        return invoke(role, prompt, cwd, log, write)
+    finally:
+        metering.model.reset(token)
+
+
+def invoke(role, prompt, cwd, log, write=False):
     print("Codex ·", role, flush=True)
     start = time.monotonic()
     with tempfile.TemporaryDirectory() as tmp:

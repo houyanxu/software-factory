@@ -21,7 +21,18 @@ const icon = (i) =>
   '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="' +
   icons[i] +
   '"/></svg>';
-const names = ["工单中心", "成本与评测", "工厂改进", "设置", "项目管理"];
+const names = [
+  "工单中心",
+  "成本与评测",
+  "工厂改进",
+  "设置",
+  "项目管理",
+  "工厂驾驶舱",
+  "需求与知识",
+  "智能体与流程",
+  "执行中心",
+  "发布中心",
+];
 const labels = {
   superseded: "已撤回",
   copied: "已接单",
@@ -43,7 +54,7 @@ const labels = {
 const tabs = ["需求规格", "开发进度", "验收结果", "代码变更"];
 let S,
   D,
-  page = location.hash === "#projects" ? 4 : 0,
+  page = routeIndex(),
   tab = 0,
   id = "",
   query = "",
@@ -105,7 +116,10 @@ async function post(op, data = {}) {
   try {
     const x = await get("action", { op, ...data });
     modal.close();
-    if (x.id && page !== 4) {
+    if (
+      x.id &&
+      (!["deploy", "revertRelease"].includes(op) || ![4, 9].includes(page))
+    ) {
       id = x.id;
       page = 0;
       query = "";
@@ -1198,17 +1212,23 @@ function rates() {
   for (let i = 0; i < 3; i++) $("#rate" + i).value = r[i] ?? "";
 }
 function render() {
-  $("nav").innerHTML = [0, 4, 1, 2, 3]
-    .map((i) =>
-      btn(
-        "nav",
-        icon(i === 4 ? 5 : i) + names[i],
-        page === i ? "selected" : "",
-        i,
-      ),
-    )
-    .join("");
-  main.innerHTML = [board, costPage, improve, settings, projectsPage][page]();
+  $("nav").innerHTML = navigation();
+  const hash = "#" + routes[page];
+  if (location.hash !== hash)
+    history.replaceState(null, "", location.pathname + hash);
+  main.innerHTML = [
+    board,
+    costPage,
+    improve,
+    settings,
+    projectsPage,
+    overview,
+    product,
+    workflow,
+    execution,
+    releases,
+  ][page]();
+  $("nav .selected")?.setAttribute("aria-current", "page");
   if (page === 3) rates();
 }
 let deployLink = new URLSearchParams(location.search).get("deploy");
@@ -1220,6 +1240,7 @@ async function refresh(force = false) {
       deployLink &&
       s.jobs.some((j) => j.kind === "job" && j.id === deployLink)
     ) {
+      page = 0;
       id = deployLink;
       tab = 4;
       deployLink = null;
@@ -1323,6 +1344,7 @@ document.addEventListener("click", async (e) => {
   const a = b.dataset.act,
     v = b.dataset.val;
   if (a === "close") modal.close();
+  await studioAction(a, v);
   if (a === "preview") showPrototype();
   if (a === "viewport") {
     $(".stageWindow").classList.toggle("mobile", v === "mobile");
@@ -1353,6 +1375,7 @@ document.addEventListener("click", async (e) => {
   }
   if (a === "nav") {
     page = Number(v);
+    window.scrollTo(0, 0);
     history.replaceState(
       null,
       "",
@@ -1378,7 +1401,7 @@ document.addEventListener("click", async (e) => {
   if (a === "new")
     dialog(
       "新建工单",
-      '<label>项目类型<select id="type"><option value="new">新建静态 Web 应用</option><option value="static">已有静态 Git 仓库</option><option value="vite">已有 Vite Git 仓库</option><option value="stack">全栈 Git 仓库 · FastAPI + PostgreSQL</option></select></label><label><span id="repoLabel">项目名称</span><input id="repo" required placeholder="my-app"></label><label>需求描述<textarea id="task" required placeholder="谁在什么情况下使用？希望看到什么结果？"></textarea></label><small>先由 Codex 分流。咨询只答复，变更需生成规格、原型并独立评审，通常调用 3 次模型，修复类可能多一次调查。确认后才开发。新项目将在 工厂的同级目录中初始化本地 Git 仓库。</small>',
+      '<label>项目类型<select id="type"><option value="new">新建静态 Web 应用</option><option value="static">已有静态 Git 仓库</option><option value="vite">已有 Vite Git 仓库</option><option value="stack">全栈 Git 仓库 · FastAPI + PostgreSQL</option></select></label><label><span id="repoLabel">项目名称</span><input id="repo" required placeholder="my-app"></label><label>需求描述<textarea id="task" required placeholder="谁在什么情况下使用？希望看到什么结果？"></textarea></label><small>先由 Codex 分流。咨询只答复，变更需生成规格、原型并独立评审，通常调用 3 次模型，修复类可能多一次调查。确认后才开发。新项目将在工厂同级目录下初始化本地 Git 仓库。</small>',
       "生成规格",
       () =>
         post("create", {
@@ -1662,7 +1685,7 @@ document.addEventListener("change", (e) => {
   }
 });
 window.addEventListener("hashchange", () => {
-  page = location.hash === "#projects" ? 4 : 0;
+  page = routeIndex();
   refresh(true);
 });
 refresh(true);
